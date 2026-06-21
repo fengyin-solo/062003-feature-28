@@ -19,7 +19,7 @@ export function createInitialGameState() {
     groups: [],
     relationships: initRelationships(trainees),
     schedule: {},
-    logs: [{ day: 1, text: '事务所成立！五位练习生已就位，三年征途正式开始。' }],
+    logs: [{ day: 1, text: '事务所成立！五位练习生已就位，三年征途正式开始。', category: 'milestone', keyNode: true, target: { type: 'overview' } }],
     pendingEvent: null,
     pendingRating: false,
     gameStatus: 'playing',
@@ -157,20 +157,20 @@ export function processDay(state) {
     if (trainee.illnessDays > 0) {
       trainee.illnessDays--
       trainee.fatigue = clamp(trainee.fatigue - 5, 0, 100)
-      logs.push({ day: state.day, text: `${trainee.name} 仍在休养中（剩余 ${trainee.illnessDays} 天）。` })
+      logs.push({ day: state.day, text: `${trainee.name} 仍在休养中（剩余 ${trainee.illnessDays} 天）。`, category: 'health', keyNode: false, target: { type: 'trainee', traineeId: trainee.id } })
       continue
     }
 
     if (trainee.fatigue >= CFG.thresholds.fatigueCollapse) {
       trainee.fatigue = applyRange(trainee.fatigue, CFG.activities.rest.fatigue)
       trainee.stress = applyRange(trainee.stress, CFG.activities.rest.stress)
-      logs.push({ day: state.day, text: `${trainee.name} 过度疲劳，被迫休息。` })
+      logs.push({ day: state.day, text: `${trainee.name} 过度疲劳，被迫休息。`, category: 'health', keyNode: true, target: { type: 'trainee', traineeId: trainee.id } })
       continue
     }
 
     const activityKey = schedule[trainee.id]
     if (!activityKey) {
-      logs.push({ day: state.day, text: `${trainee.name} 今日未安排日程。` })
+      logs.push({ day: state.day, text: `${trainee.name} 今日未安排日程。`, category: 'schedule', keyNode: false, target: { type: 'trainee', traineeId: trainee.id } })
       continue
     }
 
@@ -188,7 +188,7 @@ export function processDay(state) {
     const mult = getTrainingMultiplier(trainee, partners, relationships)
 
     if (activity.requiresTraining && trainee.stress >= CFG.thresholds.stressBreakdown) {
-      logs.push({ day: state.day, text: `${trainee.name} 压力过大，无法集中精力训练。` })
+      logs.push({ day: state.day, text: `${trainee.name} 压力过大，无法集中精力训练。`, category: 'health', keyNode: true, target: { type: 'trainee', traineeId: trainee.id } })
       trainee.stress = clamp(trainee.stress + randInt(2, 5), 0, 100)
       continue
     }
@@ -209,7 +209,7 @@ export function processDay(state) {
       const gained = randInt(activity.fansGain[0], activity.fansGain[1])
       fans += gained
       trainee.fans += Math.round(gained * 0.3)
-      logs.push({ day: state.day, text: `${trainee.name} 参与公关，粉丝 +${gained}。` })
+      logs.push({ day: state.day, text: `${trainee.name} 参与公关，粉丝 +${gained}。`, category: 'activity', keyNode: false, target: { type: 'trainee', traineeId: trainee.id } })
     }
 
     for (const p of partners) {
@@ -248,6 +248,9 @@ export function processDay(state) {
           logs.push({
             day: state.day,
             text: `${weaker.name} 感受到来自 ${weaker === a ? b.name : a.name} 的竞争压力！`,
+            category: 'relationship',
+            keyNode: true,
+            target: { type: 'trainee', traineeId: weaker.id },
           })
         }
       }
@@ -273,7 +276,7 @@ export function processDay(state) {
     pendingEvent = generateRandomEvent(trainees, state.day)
     if (pendingEvent.type === 'fan_surge') {
       fans += pendingEvent.fansGain
-      logs.push({ day: state.day, text: `【${pendingEvent.label}】粉丝 +${pendingEvent.fansGain}！` })
+      logs.push({ day: state.day, text: `【${pendingEvent.label}】粉丝 +${pendingEvent.fansGain}！`, category: 'event_positive', keyNode: true, target: { type: 'overview' } })
       pendingEvent = null
     } else if (pendingEvent.type === 'inspiration') {
       const target = pendingEvent.target
@@ -282,6 +285,9 @@ export function processDay(state) {
       logs.push({
         day: state.day,
         text: `【${pendingEvent.label}】${target.name} 的${CFG.statLabels[stat]} +${pendingEvent.statBoost}！`,
+        category: 'event_positive',
+        keyNode: true,
+        target: { type: 'trainee', traineeId: target.id },
       })
       pendingEvent = null
     } else if (pendingEvent.type === 'negative_news') {
@@ -294,6 +300,9 @@ export function processDay(state) {
       logs.push({
         day: state.day,
         text: `【${pendingEvent.label}】粉丝 -${pendingEvent.fansLoss}，全员压力上升。`,
+        category: 'event_negative',
+        keyNode: true,
+        target: { type: 'overview' },
       })
       pendingEvent = null
     } else if (pendingEvent.type === 'illness') {
@@ -306,6 +315,9 @@ export function processDay(state) {
       logs.push({
         day: state.day,
         text: `【${pendingEvent.label}】${pendingEvent.target.name} 需要休养 ${pendingEvent.duration} 天。`,
+        category: 'event_negative',
+        keyNode: true,
+        target: { type: 'trainee', traineeId: pendingEvent.target.id },
       })
       pendingEvent = null
     }
@@ -387,6 +399,9 @@ export function resolvePoachingEvent(state, keepTrainee) {
     logs.push({
       day: state.day,
       text: `【挖角危机】你花费 ¥${cost} 成功挽留 ${target.name}！`,
+      category: 'event_negative',
+      keyNode: true,
+      target: { type: 'trainee', traineeId: target.id },
     })
     target.stress = clamp(target.stress + randInt(5, 12), 0, 100)
     return {
@@ -402,12 +417,12 @@ export function resolvePoachingEvent(state, keepTrainee) {
   const roll = Math.random()
   const resist = target.poachResist / 100
   if (roll > event.successChance * (1 - resist * 0.5)) {
-    logs.push({ day: state.day, text: `【挖角危机】${target.name} 决定留在事务所。` })
+    logs.push({ day: state.day, text: `【挖角危机】${target.name} 决定留在事务所。`, category: 'event_positive', keyNode: true, target: { type: 'trainee', traineeId: target.id } })
     return { ...state, trainees, logs, pendingEvent: null }
   }
 
   target.status = 'left'
-  logs.push({ day: state.day, text: `【挖角危机】${target.name} 被竞争对手挖走，离开了事务所！` })
+  logs.push({ day: state.day, text: `【挖角危机】${target.name} 被竞争对手挖走，离开了事务所！`, category: 'event_negative', keyNode: true, target: { type: 'overview' } })
   const result = checkVictory({ ...state, trainees })
   return {
     ...state,
@@ -462,6 +477,9 @@ export function debutGroup(state, memberIds, groupName) {
     {
       day: state.day,
       text: `🎉 组合「${groupName || groups[groups.length - 1].name}」正式出道！成员：${members.map((m) => m.name).join('、')}`,
+      category: 'milestone',
+      keyNode: true,
+      target: { type: 'group', groupId },
     },
   ]
 
@@ -524,6 +542,9 @@ export function releaseSingle(state, groupId) {
     {
       day: state.day,
       text: `💿 ${group.name} 发行新单曲，销量 ${sales.toLocaleString()}，收入 ¥${revenue.toLocaleString()}！`,
+      category: 'milestone',
+      keyNode: true,
+      target: { type: 'group', groupId },
     },
   ]
 
